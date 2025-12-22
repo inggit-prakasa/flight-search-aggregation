@@ -75,23 +75,23 @@ func (p *GarudaProvider) Search(ctx context.Context, req domain.SearchRequest) (
 	// Read Mock Data
 	data, err := os.ReadFile(filepath.Join(p.dataPath, "garuda_indonesia_search_response.json"))
 	if err != nil {
+		slog.ErrorContext(ctx, "Failed to read mock data", "error", err)
 		return nil, fmt.Errorf("failed to read mock data: %w", err)
 	}
 
 	var resp garudaResponse
 	if err := json.Unmarshal(data, &resp); err != nil {
+		slog.ErrorContext(ctx, "Failed to parse mock data", "error", err)
 		return nil, fmt.Errorf("failed to parse mock data: %w", err)
 	}
 
 	var flights []domain.Flight
 	for _, f := range resp.Flights {
-		// Filter by origin/dest/date if needed, but for mock we might just return all if they match roughly or ignore.
-		// Let's at least filter by origin/dest to be realistic if the mock data has multiple.
+
 		if f.Departure.Airport != req.Origin || f.Arrival.Airport != req.Destination {
 			continue
 		}
-		// Also date check (simplified string check)
-		// Mock date format: "2025-12-15 10:00:00"
+
 		if len(f.Departure.Time.Format("2006-01-02")) >= 10 && f.Departure.Time.Format("2006-01-02") != req.DepartureDate {
 			continue
 		}

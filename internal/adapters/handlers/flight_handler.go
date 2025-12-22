@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"log/slog"
 	"net/http"
 
 	"flight-search-aggregation/internal/core/domain"
@@ -22,6 +23,7 @@ func NewFlightHandler(service ports.FlightService) *FlightHandler {
 func (h *FlightHandler) Search(c *gin.Context) {
 	var req domain.SearchRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
+		slog.ErrorContext(c.Request.Context(), "Invalid request body", "error", err)
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request body"})
 		return
 	}

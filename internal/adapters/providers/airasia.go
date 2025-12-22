@@ -48,6 +48,7 @@ func (p *AirAsiaProvider) Search(ctx context.Context, req domain.SearchRequest) 
 	slog.Info("Searching AirAsia flights", "origin", req.Origin, "destination", req.Destination, "departureDate", req.DepartureDate, "cabinClass", req.CabinClass)
 	// Simulate failure (10%)
 	if rand.Float32() < 0.1 {
+		slog.Error("AirAsia provider unavailable")
 		return nil, fmt.Errorf("provider unavailable")
 	}
 
@@ -60,11 +61,13 @@ func (p *AirAsiaProvider) Search(ctx context.Context, req domain.SearchRequest) 
 
 	data, err := os.ReadFile(filepath.Join(p.dataPath, "airasia_search_response.json"))
 	if err != nil {
+		slog.Error("Failed to read mock data", "error", err)
 		return nil, fmt.Errorf("failed to read mock data: %w", err)
 	}
 
 	var resp airAsiaResponse
 	if err := json.Unmarshal(data, &resp); err != nil {
+		slog.Error("Failed to parse mock data", "error", err)
 		return nil, fmt.Errorf("failed to parse mock data: %w", err)
 	}
 
@@ -90,7 +93,7 @@ func (p *AirAsiaProvider) Search(ctx context.Context, req domain.SearchRequest) 
 		}
 
 		// Mapped City from Airport Code
-		// TODO :: Must always map the city, if not found, use the airport code
+		// TODO :: Must always map the city, if not found, use the airport code or leave it empty
 		cityMap := map[string]string{
 			"CGK": "Jakarta",
 			"DPS": "Denpasar",
