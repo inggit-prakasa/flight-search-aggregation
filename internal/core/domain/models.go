@@ -3,12 +3,12 @@ package domain
 import "time"
 
 type SearchRequest struct {
-	Origin        string  `json:"origin"`
-	Destination   string  `json:"destination"`
-	DepartureDate string  `json:"departureDate"` // YYYY-MM-DD
+	Origin        string  `json:"origin" binding:"required"`
+	Destination   string  `json:"destination" binding:"required"`
+	DepartureDate string  `json:"departureDate" binding:"required"` // YYYY-MM-DD
 	ReturnDate    *string `json:"returnDate,omitempty"`
-	Passengers    int     `json:"passengers"`
-	CabinClass    string  `json:"cabinClass"`
+	Passengers    int     `json:"passengers" binding:"required"`
+	CabinClass    string  `json:"cabinClass" binding:"required,oneof=economy business"` // economy, business
 	Filters       Filters `json:"filters,omitempty"`
 	SortBy        string  `json:"sortBy,omitempty"`    // price, duration, departure, arrival
 	SortOrder     string  `json:"sortOrder,omitempty"` // asc, desc

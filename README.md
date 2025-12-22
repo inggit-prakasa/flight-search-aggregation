@@ -1,103 +1,61 @@
 # Flight Search Aggregation
 
-This is a Flight Search & Aggregation System that combines flight data from multiple airline APIs (mocked), processes and filters results, and returns optimized search results.
+Project sistem pencarian tiket pesawat. Datanya meangambil dari beberapa API maskapai (mock data).
 
-## Features
+## How to Run the Project
 
-- **Aggregation**: Fetches flight data from multiple providers (Garuda Indonesia, Lion Air, Batik Air, AirAsia) in parallel.
-- **Normalization**: Converts different provider response formats into a unified internal model.
-- **Search & Filter**: Supports filtering by price, stops, airlines, and duration.
-- **Sorting**: Sort by price, duration, departure time, arrival time, or "best value".
-- **Resilience**: Handles provider timeouts and failures (e.g., AirAsia's 10% failure rate).
-- **Clean Architecture**: Follows separation of concerns with Domain, Ports, Services, and Adapters.
+1. Pastikan udah install **Go** (versi 1.21 ke atas).
+2. Clone repo ini.
+3. Jalanin perintah ini di terminal:
+   ```bash
+   go run cmd/main.go
+   ```
+4. Server bakal jalan di port `8080`.
 
-## Project Structure
+Note : Pastikan juga sudah ada redis running di port `6379`. Karena project ini menggunakan redis sebagai cache.
 
-```
-.
-├── cmd/
-│   └── main.go                 # Application entry point
-├── data/                       # Mock data files (JSON)
-├── internal/
-│   ├── adapters/
-│   │   ├── handlers/           # HTTP handlers
-│   │   └── providers/          # Flight provider implementations (mock)
-│   ├── core/
-│   │   ├── domain/             # Domain models
-│   │   ├── ports/              # Interfaces (Input/Output ports)
-│   │   └── services/           # Business logic
-└── README.md
-```
+## How to run with Docker
 
-## Setup and Usage
+1. Pastikan udah install **Docker**.
+2. Jalanin perintah ini di terminal:
+   ```bash
+   docker-compose up --build
+   ```
+3. Server bakal jalan di port `8080`.
 
-### Prerequisites
+## How to Use the API
 
-- Go 1.21 or later
+Send a POST request to `POST /api/v1/search`.
 
-### Running the Application
-
-1. Clone the repository.
-2. Run the application:
-
-```bash
-go run cmd/main.go
-```
-
-The server will start on port 8080.
-
-### API Usage
-
-**Endpoint:** `POST /api/v1/search`
-
-**Request Body:**
+Body Request:
 
 ```json
 {
-    "origin": "CGK",
-    "destination": "DPS",
-    "departureDate": "2025-12-15",
-    "filters": {
-        "maxPrice": 2000000,
-        "airlines": ["Garuda Indonesia", "Lion Air"]
-    },
-    "sortBy": "price",
-    "sortOrder": "asc"
+  "origin": "CGK", // required
+  "destination": "DPS", // required
+  "departureDate": "2025-12-15", // required
+  "returnDate": null,
+  "passengers": 1, // required
+  "cabinClass": "economy", // economy, business : required
+  "filters": {
+    "minPrice": 500000, // optional
+    "maxPrice": 3000000, // optional
+    "maxStops": 1, // optional
+    "airlines": [
+      "Garuda Indonesia",
+      "Lion Air"
+    ], // optional
+    "maxDuration": 300 // optional
+  }, // filters :  optional
+  "sortBy": "price", // price, duration, stops : optional
+  "sortOrder": "asc" // asc, desc : optional
 }
 ```
 
-**Response:**
+## Kenapa Bikin Gini (Design Choices)
 
-```json
-{
-    "results": [
-        {
-            "id": "JT-JT202",
-            "airline": "Lion Air",
-            "flightNumber": "JT202",
-            "origin": "CGK",
-            "destination": "DPS",
-            "departureTime": "2025-12-15T08:00:00+07:00",
-            "arrivalTime": "2025-12-15T10:50:00+08:00",
-            "duration": 110,
-            "price": 1000000,
-            "currency": "IDR",
-            "stops": 0,
-            "cabinClass": "economy",
-            "score": 1110000
-        }
-        // ... more results
-    ],
-    "metadata": {
-        "totalResults": 1,
-        "searchTime": "152.34ms"
-    }
-}
-```
+- **Struktur Kodingan**: saya menggunakan Hexagonal Architecture biar rapi, misahin logic bisnis sama urusan luar kayak HTTP atau database.
+- **Concurrency**: Pake `goroutine` sama `waitgroup` biar saat ngambil data dari banyak maskapai bisa barengan, jadi lebih cepet responsenya.
+- **Error Handling**: Kalo ada satu maskapai error atau timeout, sistem tetap jalan dan balikin hasil dari maskapai yang lain.
+- **Mocking**: Datanya masih dummy json buat simulasi aja.
 
-## Design Choices
-
-- **Architecture**: Used Hexagonal Architecture (Ports and Adapters) to decouple business logic from external providers and transport layers.
-- **Concurrency**: `sync.WaitGroup` is used to query all providers in parallel, significantly reducing total response time compared to sequential processing.
-- **Error Handling**: Provider errors are logged (or ignored in this case) to ensure the aggregation result is returned even if one provider fails (Partial Availability).
-- **Mocking**: Providers simulate network latency and failures to mimic real-world scenarios.
