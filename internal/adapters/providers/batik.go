@@ -100,7 +100,6 @@ func (p *BatikProvider) Search(ctx context.Context, req domain.SearchRequest) ([
 			continue
 		}
 
-		// TODO :: Add cabin class filter
 		if fareClass[f.Fare.Class] != req.CabinClass {
 			slog.Info("Flight does not match cabin class", "cabinClass", f.Fare.Class, "expectedCabinClass", req.CabinClass)
 			continue
@@ -112,14 +111,14 @@ func (p *BatikProvider) Search(ctx context.Context, req domain.SearchRequest) ([
 			continue
 		}
 
-		// 2. Parse Arrival
+		// Parse Date
 		arrTime, err := time.Parse(layout, f.ArrivalDateTime)
 		if err != nil {
 			slog.Error("Failed to parse arrival datetime", "error", err.Error())
 			continue
 		}
 
-		// 3. Calculate Duration
+		// Calculate Duration
 		duration := int(arrTime.Sub(depTime).Minutes())
 
 		// Split Baggage

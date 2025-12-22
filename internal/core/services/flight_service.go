@@ -24,70 +24,62 @@ func NewFlightService(providers []ports.FlightProvider) ports.FlightService {
 func (s *flightService) SearchFlights(ctx context.Context, req domain.SearchRequest) (domain.SearchResponse, error) {
 	start := time.Now()
 
-	var wg sync.WaitGroup
-	resultsCh := make(chan []domain.Flight, len(s.providers))
-	errCh := make(chan error, len(s.providers))
-	countErr := make(chan int, len(s.providers))
-	countSuccess := make(chan int, len(s.providers))
+	var (
+		wg             sync.WaitGroup
+		mu             sync.Mutex
+		allFlights     []domain.Flight
+		successCounter int
+		failedCounter  int
+	)
 
-	// 1. Aggregate from providers in parallel
 	for _, p := range s.providers {
 		wg.Add(1)
+
 		go func(provider ports.FlightProvider) {
 			defer wg.Done()
+
+			// HIT API provider
 			flights, err := provider.Search(ctx, req)
+
+			// Lock mutex to update shared data
+			mu.Lock()
+			defer mu.Unlock()
+
 			if err != nil {
-				slog.Error("Provider search failed", "error", err.Error())
-				errCh <- err
-				countErr <- 1
+				slog.ErrorContext(ctx, "Provider search failed", "error", err.Error())
+				failedCounter++
 				return
 			}
-			countSuccess <- 1
-			resultsCh <- flights
+
+			// Append flights to the shared slice
+			successCounter++
+			allFlights = append(allFlights, flights...)
 		}(p)
 	}
 
+	// Wait for all goroutines to complete
 	wg.Wait()
-	close(resultsCh)
-	close(errCh)
-	close(countErr)
-	close(countSuccess)
 
-	var allFlights []domain.Flight
-	for flights := range resultsCh {
-		allFlights = append(allFlights, flights...)
-	}
-
-	var countFailed int
-	for err := range countErr {
-		countFailed += err
-	}
-
-	var countSuccessTotal int
-	for success := range countSuccess {
-		countSuccessTotal += success
-	}
-
-	// 2. Filter
+	// Filter flights based on search criteria
 	filteredFlights := s.filterFlights(allFlights, req.Filters)
 
-	// 3. Score/Rank
+	// Calculate scores for each flight
 	s.calculateScores(filteredFlights)
 
-	// 4. Sort
+	// Sort flights based on the specified criteria
 	s.sortFlights(filteredFlights, req.SortBy, req.SortOrder)
 
 	elapsed := time.Since(start)
 
+	// Return response
 	return domain.SearchResponse{
 		Results: filteredFlights,
 		Metadata: domain.Metadata{
 			TotalResults:       len(filteredFlights),
 			ProvidersQueried:   len(s.providers),
-			ProvidersSucceeded: countSuccessTotal,
-			ProvidersFailed:    countFailed,
+			ProvidersSucceeded: successCounter,
+			ProvidersFailed:    failedCounter,
 			SearchTimeMs:       elapsed.Milliseconds(),
-			CacheHit:           false,
 		},
 		SearchCriteria: domain.SearchCriteria{
 			Origin:        req.Origin,
@@ -102,6 +94,7 @@ func (s *flightService) SearchFlights(ctx context.Context, req domain.SearchRequ
 func (s *flightService) filterFlights(flights []domain.Flight, filters domain.Filters) []domain.Flight {
 	var filtered []domain.Flight
 	for _, f := range flights {
+		// Filter by price range
 		if filters.MinPrice != nil && f.Price.Amount < int(*filters.MinPrice) {
 			continue
 		}
@@ -110,10 +103,12 @@ func (s *flightService) filterFlights(flights []domain.Flight, filters domain.Fi
 			continue
 		}
 
+		// Filter by max stops
 		if filters.MaxStops != nil && f.Stops > *filters.MaxStops {
 			continue
 		}
 
+		// Filter by max duration
 		if filters.MaxDuration != nil && f.Duration.TotalMinutes > int(*filters.MaxDuration) {
 			continue
 		}
@@ -136,17 +131,13 @@ func (s *flightService) filterFlights(flights []domain.Flight, filters domain.Fi
 }
 
 func (s *flightService) calculateScores(flights []domain.Flight) {
-	// Simple scoring: Lower is better? Or Higher is better?
-	// Let's say Score is a "value index" where higher is better.
-	// But usually "Rank" implies sorting.
-	// Let's implement a simple cost function: Cost = Price + (Duration * CostPerMinute)
-	// Let's assume user values time at 1000 IDR per minute (~60k/hour)
-	const timeValuePerMinute = 1000.0
+	// Calculate best value using a generalized cost model
+	// Score = Price + (TotalDuration * TimeValue)
+	// Assumption : Time value is approximately 1000 IDR per minute
+	// A lower score indicates better value (cheaper price or shorter duration)
+	const timeValuePerMinute = 1000.0 // IDR per minute
 
 	for i := range flights {
-		// Score = Price + TimeValue. Lower score is better rank.
-		// To map to "Best Value" where higher might be displayed as better, we can invert or just use this "Cost" for sorting.
-		// Let's store the "Cost" in Score for now.
 		flights[i].Score = float64(flights[i].Price.Amount) + (float64(flights[i].Duration.TotalMinutes) * timeValuePerMinute)
 	}
 }
@@ -164,7 +155,7 @@ func (s *flightService) sortFlights(flights []domain.Flight, sortBy, sortOrder s
 		case "arrival":
 			less = flights[i].Arrival.Datetime.Before(flights[j].Arrival.Datetime)
 		default:
-			// Default to "best value" (Score)
+			// Default to best value score
 			less = flights[i].Score < flights[j].Score
 		}
 

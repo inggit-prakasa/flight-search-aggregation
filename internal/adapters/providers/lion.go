@@ -141,15 +141,21 @@ func (p *LionProvider) Search(ctx context.Context, req domain.SearchRequest) ([]
 
 		layout := "2006-01-02T15:04:05"
 
-		// 1. Load Location & Parse Departure
-		locDep, _ := time.LoadLocation(f.Schedule.DepartureTimezone)
+		// Load Location & Parse Departure
+		locDep, err := time.LoadLocation(f.Schedule.DepartureTimezone)
+		if err != nil {
+			locDep = time.UTC
+		}
 		tDep, _ := time.ParseInLocation(layout, f.Schedule.Departure, locDep)
 
-		// 2. Load Location & Parse Arrival
-		locArr, _ := time.LoadLocation(f.Schedule.ArrivalTimezone)
+		// Load Location & Parse Arrival
+		locArr, err := time.LoadLocation(f.Schedule.ArrivalTimezone)
+		if err != nil {
+			locArr = time.UTC
+		}
 		tArr, _ := time.ParseInLocation(layout, f.Schedule.Arrival, locArr)
 
-		// 3. Hitung Durasi
+		// Calculate Duration
 		duration := tArr.Sub(tDep).Minutes()
 
 		flights = append(flights, domain.Flight{
